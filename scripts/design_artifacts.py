@@ -537,7 +537,11 @@ def main():
         if args.command == 'gallery':
             output = UI_DESIGNS / '看图目录' / '00-看图目录.html'
             write_gallery(read_page_catalog(UI_DESIGNS / 'PAGES.md'), output)
-            print('file://wsl.localhost/quant_dev' + quote(output.as_posix()))
+            distro = os.environ.get('WSL_DISTRO_NAME')
+            if distro:
+                print('file://wsl.localhost/' + quote(distro, safe='') + quote(output.as_posix()))
+            else:
+                print(output.as_uri())
             return
         if args.command == 'query':
             pages = read_page_catalog(UI_DESIGNS / 'PAGES.md')

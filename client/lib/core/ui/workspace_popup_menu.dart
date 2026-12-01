@@ -25,6 +25,7 @@ class WorkspacePopupMenu extends StatefulWidget {
     this.headerLease,
     this.inlineActionLabels = const {},
     this.longPressChild,
+    this.buildMenuContent,
     this.anchorStart = false,
     this.highlightOutset = EdgeInsets.zero,
     this.enabled = true,
@@ -43,6 +44,7 @@ class WorkspacePopupMenu extends StatefulWidget {
 
   /// A row can open the same popup from its bounds on long press.
   final Widget? longPressChild;
+  final Widget Function()? buildMenuContent;
   final bool anchorStart;
   final EdgeInsets highlightOutset;
   final bool enabled;
@@ -82,6 +84,7 @@ class _WorkspacePopupMenuState extends State<WorkspacePopupMenu> {
         button.localToGlobal(Offset.zero, ancestor: overlay) & button.size;
     final route = _WorkspaceMenuRoute(
       items: widget.items,
+      menuContent: widget.buildMenuContent?.call(),
       rowMenu: widget.anchorStart,
       headerController: widget.headerController,
       headerOwner: widget.headerOwner,
@@ -209,6 +212,7 @@ class _WorkspacePopupMenuState extends State<WorkspacePopupMenu> {
 class _WorkspaceMenuRoute extends PopupRoute<int> {
   _WorkspaceMenuRoute({
     required this.items,
+    this.menuContent,
     required this.themes,
     required this.rowMenu,
     required this.menuLabel,
@@ -222,6 +226,7 @@ class _WorkspaceMenuRoute extends PopupRoute<int> {
   }) : super(traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop);
 
   final List<PopupMenuEntry<int>> items;
+  final Widget? menuContent;
   final CapturedThemes themes;
   final bool rowMenu;
   final String menuLabel;
@@ -318,7 +323,7 @@ class _WorkspaceMenuRoute extends PopupRoute<int> {
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: IntrinsicWidth(
                         child: headerController == null
-                            ? ListBody(children: items)
+                            ? menuContent ?? ListBody(children: items)
                             : WorkspaceHeaderMenu(
                                 controller: headerController!,
                                 owner: headerOwner,

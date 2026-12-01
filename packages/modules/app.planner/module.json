@@ -3,7 +3,7 @@
   "manifest": {
     "id": "app.planner",
     "name": "任务规划",
-    "version": "1.17.2",
+    "version": "1.17.3",
     "hostApi": "^1.60.0",
     "dataVersion": 1,
     "permissions": [

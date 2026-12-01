@@ -62,7 +62,9 @@ export function renderLocal({state={},event}) {
 }
 export function renderRowMenu(input) {
   const page=renderLocal(input);
-  page.tree.children.at(-1).menuTrigger='longPress';
+  const row=page.tree.children.at(-1);
+  row.menuTrigger='longPress';
+  row.actions=[{label:'更多',children:row.actions}];
   return page;
 }
 export async function render({state={},event,formValues={}}) {
@@ -209,6 +211,14 @@ export async function render({state={},event,formValues={}}) {
         await tester.pumpAndSettle();
         expect(find.text('renders:2'), findsOneWidget);
         await tester.longPress(row);
+        await tester.pumpAndSettle();
+        expect(find.text('perform'), findsNothing);
+        await tester.tap(find.text('更多'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(surface, findsOneWidget);
+        await tester.tap(find.text('更多'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('perform'));
         await settle(tester);

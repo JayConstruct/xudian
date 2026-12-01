@@ -4,7 +4,11 @@ TASK_APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export TASK_APP_ROOT
 export ANDROID_HOME="$TASK_APP_ROOT/.tools/android-sdk"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
-export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
+if [[ -z "${JAVA_HOME:-}" && -x "$TASK_APP_ROOT/.tools/jdk-21/bin/javac" ]]; then
+  export JAVA_HOME="$TASK_APP_ROOT/.tools/jdk-21"
+else
+  export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
+fi
 export PUB_CACHE="$TASK_APP_ROOT/.cache/pub"
 export GRADLE_USER_HOME="$TASK_APP_ROOT/.cache/gradle"
 export XDG_CONFIG_HOME="$TASK_APP_ROOT/.cache/config"

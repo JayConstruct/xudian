@@ -20,7 +20,7 @@ Windows、WSL 或 VPS 的 Android 工具链、ADB 和远程调试步骤见 [Andr
 
 ## 日常更新
 
-先运行 `scripts/start-emulator.sh`，复用已运行的模拟器或启动后等待就绪，再按改动选择：
+配置了按需模拟器的 Linux 工作站可直接运行下表命令。在 WSL 先运行 `scripts/start-emulator.sh` 并等待设备就绪。
 
 | 场景 | 根目录命令 |
 | --- | --- |

@@ -46,6 +46,35 @@ export async function folderSave(input){
   const folder={id:old?.id||await ids.new(),projectId,parentId,name:cleanTitle(input.name,120,'分类名称'),updatedAt:await nextUpdatedAt(old?.updatedAt)};
   return change([write('projectFolders',folder)],folder);
 }
+// Move direct contents with the removal so no row points at a deleted folder.
+export async function folderDelete({id,expectedUpdatedAt}){
+  const folder=await data.get('projectFolders',id);
+  if(!folder||folder.updatedAt!==expectedUpdatedAt)throw Error('分类已变更，请刷新');
+  const writes=[];
+  const contents=folder.projectId?'tasks':'projects';
+  for(const [collection,field] of [['projectFolders','parentId'],[contents,'folderId']]){
+    for(const item of await records(collection,{field,op:'eq',value:id})){
+      writes.push(write(collection,{...item,[field]:folder.parentId||null,updatedAt:await nextUpdatedAt(item.updatedAt)}));
+    }
+  }
+  writes.push({collection:'projectFolders',id,value:null});
+  return change(writes,{id});
+}
+
+export async function projectDelete({id,expectedUpdatedAt}){
+  const project=await activeProject(id);
+  if(project.updatedAt!==expectedUpdatedAt)throw Error('项目已变更，请刷新');
+  const filter={field:'projectId',op:'eq',value:id};
+  const updatedAt=await nextUpdatedAt(project.updatedAt);
+  const writes=[write('projects',{...project,folderId:null,archivedAt:updatedAt,updatedAt})];
+  for(const task of await records('tasks',filter)){
+    writes.push(write('tasks',{...task,projectId:null,folderId:null,joinedInRound:null,
+      projectQueued:!!task.plannedStartAt,queueUndo:null,updatedAt:await nextUpdatedAt(task.updatedAt)}));
+  }
+  for(const folder of await records('projectFolders',filter))writes.push({collection:'projectFolders',id:folder.id,value:null});
+  return change(writes,{id});
+}
+
 export async function projectEdit(input){
   const old=await activeProject(input.id);
   if(input.expectedUpdatedAt!==old.updatedAt)throw Error('项目已变更，请刷新');

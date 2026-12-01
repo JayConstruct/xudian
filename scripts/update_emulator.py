@@ -145,6 +145,13 @@ def main(argv=None):
         print('不推送 GitHub。')
         return 0
 
+    # A workstation can opt in to owning the default local device for this run.
+    runner = ROOT / '.tools' / 'with-emulator'
+    if (argv is None and args.serial == 'emulator-5554' and args.adb_port == 5037
+            and args.adb_host in ('localhost', '127.0.0.1')
+            and not os.environ.get('XUDIAN_DEVICE_SESSION') and os.access(runner, os.X_OK)):
+        os.execv(runner, [str(runner), sys.executable, __file__, *sys.argv[1:]])
+
     output.mkdir(parents=True, exist_ok=True)
     with (output / 'update.lock').open('w') as lock:
         try:

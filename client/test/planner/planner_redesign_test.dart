@@ -448,6 +448,10 @@ void main() {
     }, samples.add);
     expect(objects(board['scheduled']), hasLength(130));
     expect(objects(board['tasks']), hasLength(130));
+    final taskRead = samples.singleWhere(
+      (s) => s.name == 'collection.query' && s.arguments['collection'] == 'tasks',
+    );
+    expect(taskRead.arguments['returned'], 130);
     final encoded = jsonEncode(board);
     expect(encoded, isNot(contains('deadlineHistory')));
     expect(encoded, isNot(contains('xxxxxxxx')));

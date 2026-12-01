@@ -88,22 +88,25 @@ extension _ScriptPageNodes on _ScriptPageState {
         child: node(object(spec['child']), depth + 1),
       );
     }
+    Object? bindActions(Object? actions, {bool root = true}) {
+      if (actions is! List) return actions;
+      return actions.map((raw) {
+        final action = object(raw);
+        return {
+          ...action,
+          if (action.containsKey('event')) 'event': _bindValue(action['event']),
+          if (action.containsKey('copyText')) 'copyText': bind(action['copyText']),
+          if (action.containsKey('disabled')) 'disabled': bind(action['disabled']),
+          if (root && action.containsKey('children'))
+            'children': bindActions(action['children'], root: false),
+        };
+      }).toList();
+    }
     final resolved = <String, Object?>{
       ...spec,
       if (spec.containsKey('enabled')) 'enabled': bind(spec['enabled']),
       if (spec.containsKey('revision')) 'revision': bind(spec['revision']),
-      'actions': spec['actions'] is List
-          ? (spec['actions'] as List).map((raw) {
-              final action = object(raw);
-              return {
-                ...action,
-                if (action.containsKey('event')) 'event': _bindValue(action['event']),
-                if (action.containsKey('copyText')) 'copyText': bind(action['copyText']),
-                if (action.containsKey('disabled'))
-                  'disabled': bind(action['disabled']),
-              };
-            }).toList()
-          : spec['actions'],
+      'actions': bindActions(spec['actions']),
     };
     final config = ScriptSwipeConfig.parse(resolved, _icon);
     final child = object(spec['child']);

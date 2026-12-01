@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:task_app/core/module_host/collection_store.dart';
 import 'package:task_app/core/module_host/module_host.dart';
 import 'package:task_app/core/module_host/module_package.dart';
+import 'package:task_app/core/performance/ui_load_trace.dart';
 import 'package:task_app/data/app_database.dart';
 
 import 'support/module_fixtures.dart';
@@ -205,6 +206,37 @@ void main() {
     );
   });
 
+  test('ten thousand ideas return exact counts and only forty records per first page', () async {
+    final actor = host.instances[module]!.actor;
+    await db.customStatement('''
+      WITH RECURSIVE seq(i) AS (
+        VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<10000
+      )
+      INSERT INTO host_records(module_id,space,collection,id,value,revision,deleted)
+      SELECT ?,?,'ideas',printf('r%05d',i),
+        json_object('id',printf('r%05d',i),'body','正文','history',json_array(),
+          'favorite',json(CASE WHEN i%2=0 THEN 'true' ELSE 'false' END),
+          'createdAt','2026-11-23T10:00:00Z','localDate','2026-11-23',
+          'created',json_object('date','2026-11-23','time','18:00'),'revision',1),1,0
+      FROM seq
+    ''', [module, actor.space]);
+    final samples = <UiLoadSample>[];
+    await host.close();
+    await UiLoadTrace.observe(() async {
+      host = ModuleHost(store: store, directory: dir);
+      await host.initialize();
+      for (final favorite in [false, true]) {
+        samples.clear();
+        final view = await page('home', state: {'favorite': favorite});
+        expect(view.where((n) => n['type'] == 'timelineItem'), hasLength(40));
+        expect(view.map((n) => n['text']), contains(favorite ? '5000 条收藏' : '10000 条想法'));
+        final read = samples.where((s) => s.name == 'collection.query').single;
+        expect(read.arguments['mode'], 'sql');
+        expect(read.arguments['recordsDecoded'], 40);
+      }
+    }, samples.add);
+  });
+
   test('one composite commit per target, idempotent retry, independent task and project lifetimes', () async {
     final id = (await command('record', {'body': '校园声音地图'}))['id'] as String;
     Map<String, Object?> request(
@@ -239,6 +271,24 @@ void main() {
             as String;
     final history = objects((await read(id))['history']);
     expect(history.map((r) => r['name']), ['声音地图', '剪辑', '录音']);
+    final state = {'expanded': id, 'limit': 80};
+    final links = (await page('home', state: state))
+        .map((n) => n['event']).whereType<Map>()
+        .where((e) => e['type'] == 'openTarget').toList();
+    expect(links.map((e) => e['id']), history.map((r) => r['targetId']));
+    final visited = <Object?>[];
+    host.interaction = (_, method, args) async {
+      if (method == 'ui.navigate') visited.add([args['page'], args['context']]);
+      return true;
+    };
+    for (final event in [links.first, links.last, links.first]) {
+      final result = object(await host.invokePage(module, 'render', {
+        'context': {'pageId': 'app.ideas.home'}, 'event': event, 'state': state,
+      }));
+      expect(result['state'], state);
+    }
+    final projectPage = ['app.tasks.directory', {'projectId': projectId}];
+    expect(visited, [projectPage, ['app.tasks.projectTask', {'taskId': taskId}], projectPage]);
     await command('delete', {'id': id, 'revision': 4});
     final tasks = host.instances['app.tasks']!.actor;
     final task = object(await store.get(tasks, 'tasks', taskId));

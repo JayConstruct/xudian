@@ -1,5 +1,9 @@
 # 一键更新模拟器
 
+在已配置按需模拟器的 Linux 工作站，直接运行 `scripts/update-emulator.sh` 即可。脚本通过本机的 `.tools/with-emulator` 启动或复用默认设备 `emulator-5554`，并在最后一个设备任务结束后关闭模拟器。普通 APK 构建和 `--dry-run` 均可在模拟器关闭时进行。
+
+在这台工作站，`xudian-device flutter run -d emulator-5554` 可在其他 Flutter 项目中使用同一设备。需要跨多个命令保留手动调试会话时，运行 `scripts/start-emulator.sh`，结束时运行 `systemctl --user stop xudian-android-debug.target`。本机的 AVD 和渲染参数由用户级服务管理。下文的 Windows 启动参数用于 WSL。
+
 在 WSL 先启动 Windows 模拟器并等待 Android 就绪：
 
 ```bash

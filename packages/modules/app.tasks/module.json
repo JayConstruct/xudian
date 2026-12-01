@@ -3,8 +3,8 @@
   "manifest": {
     "id": "app.tasks",
     "name": "任务",
-    "version": "1.11.2",
-    "hostApi": "^1.54.0",
+    "version": "1.12.0",
+    "hostApi": "^1.64.0",
     "dataVersion": 2,
     "permissions": [
       "ui",
@@ -1138,6 +1138,60 @@
           ],
           "additionalProperties": false
         }
+      }
+    },
+    {
+      "id": "project.folder.delete",
+      "major": 1,
+      "handler": "folderDelete",
+      "kind": "command",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "expectedUpdatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object"
+      }
+    },
+    {
+      "id": "project.delete",
+      "major": 1,
+      "handler": "projectDelete",
+      "kind": "command",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "expectedUpdatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object"
       }
     },
     {

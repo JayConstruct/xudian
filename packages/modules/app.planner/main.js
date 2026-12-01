@@ -18,13 +18,64 @@ export async function rulesList(){return all('rules');}
 export async function rulesSave({rules}){if(!Array.isArray(rules)||!rules.length||rules.length>200)throw Error('每次填写1至200项规则');const writes=[],out=[],today=await clock.today(),seen=new Set();for(const input of rules){const id=input.id||await ids.new();if(seen.has(id))throw Error('重复规则');seen.add(id);const old=await data.get('rules',id),effectiveOn=day(input.effectiveOn||today);if(effectiveOn!==today)throw Error('规则修改从今天生效，不能改写历史或预设未来版本');if(old&&input.expectedVersion!==old.versions.length)throw Error('规则已变更，请重新读取');const clean={...input,id};delete clean.expectedVersion;delete clean.effectiveOn;const v=rule(clean);await clock.today(v.timezone);const versions=old?.versions||[];if(versions.length&&effectiveOn<versions[versions.length-1].effectiveOn)throw Error('生效日期不能早于上一版本');versions.push({...v,version:versions.length+1,effectiveOn});writes.push(write('rules',{id,versions}));out.push(id);}return result(writes,{ids:out});}
 export async function availabilityGet(){return (await data.get('settings','availability'))||availability({id:'availability'});}
 export async function availabilitySave({availability:input}){const value=availability({...input,id:'availability'});await clock.today(value.timezone);return result([write('settings',value)],value);}
-async function taskRows(includeProjectName=false){const rows=[];for(let offset=0;;offset+=1000){const page=await task('task.list',{view:'raw',offset,limit:1000,...(includeProjectName?{includeProjectName:true}:{})});rows.push(...page);if(page.length<1000)break;if(rows.length>=20000)throw Error('任务过多，请缩小数据集');}return rows;}
+async function taskRows(includeProjectName=false, filter){
+  const rows=[];
+  for(let offset=0;;offset+=1000){
+    const page=await task('task.list',{view:'raw',offset,limit:1000,...(includeProjectName?{includeProjectName:true}:{}),...(filter?{filter}:{})});
+    rows.push(...page);
+    if(page.length<1000)return rows;
+    if(rows.length>=20000)throw Error('任务过多，请缩小数据集');
+  }
+}
+async function matchingRecords(collection,filter){
+  const rows=[];
+  for(let offset=0;;offset+=1000){
+    const page=await data.query(collection,{filter,offset,limit:1000});
+    rows.push(...page);
+    if(page.length<1000)return rows;
+  }
+}
+async function byIds(ids,field,read){
+  const rows=[];
+  for(let offset=0;offset<ids.length;offset+=100){
+    rows.push(...await read({field,op:'in',value:ids.slice(offset,offset+100)}));
+  }
+  return rows;
+}
+async function boardInputs(r,window){
+  // UTC timestamps in older records can omit fractional seconds. Use whole
+  // second bounds and apply the exact overlap test before displaying a block.
+  const tasks=await taskRows(true,{all:[
+    {field:'deletedAt',op:'isNull'},{field:'archivedAt',op:'isNull'},
+    {any:[
+      {all:[{field:'plannedStartAt',op:'isNull'},{field:'completedAt',op:'isNull'},
+        {any:[{field:'projectId',op:'isNull'},{field:'projectQueued',op:'eq',value:true}]}]},
+      {all:[{field:'plannedStartAt',op:'lt',value:window.endAt.slice(0,19)},
+        {field:'plannedEndAt',op:'gt',value:window.startAt.slice(0,19)}]},
+    ]},
+  ]});
+  // Rule history includes interval anchors. A saved standalone instance
+  // outside the window can still prevent a waiting task appearing twice.
+  const records=await matchingRecords('occurrences',{any:[
+    {field:'ruleId',op:'notNull'},
+    {all:[{field:'startDate',op:'lte',value:r.endDate},{field:'endDate',op:'gte',value:r.startDate}]},
+  ]});
+  const attached=new Set(records.map(o=>o.taskId));
+  const waiting=tasks.filter(t=>!t.plannedStartAt&&!attached.has(t.id)).map(t=>t.id);
+  records.push(...await byIds(waiting,'taskId',filter=>matchingRecords('occurrences',filter)));
+  const known=new Set(tasks.map(t=>t.id));
+  const missing=[...attached].filter(id=>id&&!known.has(id));
+  tasks.push(...await byIds(missing,'id',filter=>taskRows(true,filter)));
+  return {tasks,records};
+}
 function availableToPlan(task){
   return !task?.projectId || task.projectQueued || task.plannedStartAt;
 }
-async function state(input,includeProjectName=false){
+async function state(input,forBoard=false){
   const a=await availabilityGet(),today=await clock.today(a.timezone),r=range(input,today);
-  const rules=await rulesList(),records=await all('occurrences'),tasks=await taskRows(includeProjectName);
+  const rules=await rulesList();
+  const window=forBoard?{startAt:await instant(r.startDate,'00:00',a.timezone),endAt:await instant(add(r.endDate,1),'00:00',a.timezone)}:null;
+  const {records,tasks}=forBoard?await boardInputs(r,window):{records:await all('occurrences'),tasks:await taskRows()};
   const cancelled=await cancelledTaskIds(),attached=new Set(records.map(o=>o.taskId));
   const candidates=expand(rules,records,tasks,r,today).filter(c=>availableToPlan(c.task));
   for(const t of tasks)if(!attached.has(t.id)&&!t.deletedAt&&!t.archivedAt&&!t.completedAt&&availableToPlan(t))candidates.push(taskCandidate(t,a,r));
@@ -32,11 +83,11 @@ async function state(input,includeProjectName=false){
     if(cancelled.has(c.taskId))c.status='cancelled';
     else if(c.task?.projectQueued&&!c.task.plannedStartAt&&c.status==='confirmed')c.status='pending';
   }
-  return {a,today,r,rules,records,tasks,candidates,cancelled};
+  return {a,today,r,rules,records,tasks,candidates,cancelled,window};
 }
 export async function candidatesList(input={}){const s=await state(input),b=await busyState(s),conflicts=[...b.conflicts];for(const c of s.candidates){if(c.status==='cancelled')continue;if(c.recalibrationConflict)conflicts.push(c.title+'：完成日期变化，需重新确认安排');if(c.task?.plannedStartAt&&!c.task.completedAt){const start=await clock.toLocal({utc:c.task.plannedStartAt,zone:s.a.timezone}),end=await clock.toLocal({utc:c.task.plannedEndAt,zone:s.a.timezone});if(b.blocks.some(x=>x.date===start.date&&x.id!==c.taskId&&x.id!==undefined&&minute(start.time)<x.end+s.a.bufferMinutes&&minute(end.time)+s.a.bufferMinutes>x.start))conflicts.push(c.title+'：已确认时段与当前占用冲突，请重新生成建议');}}return {conflicts,warnings:b.warnings,candidates:s.candidates,existingTasks:s.tasks.filter(t=>availableToPlan(t)&&!s.cancelled.has(t.id)&&!t.completedAt&&!t.deletedAt&&!t.archivedAt&&!s.records.some(o=>o.taskId===t.id)),range:s.r};}
 export async function occurrenceUpdate(input){const old=input.id?await data.get('occurrences',input.id):null;let value;
- if(input.taskId){const t=await task('task.get',{id:input.taskId});if(!t||t.deletedAt||t.completedAt)throw Error('任务不可加入规划');if((await all('occurrences')).some(o=>o.taskId===t.id))throw Error('任务已在规划中');const w=input.window||{},a=await availabilityGet();value={id:'task:'+t.id,taskId:t.id,ruleId:null,kind:'once',title:t.title,optional:false,status:'pending',weekdays:[1,2,3,4,5,6,7],timezone:a.timezone,priority:t.priority||0,estimatedMinutes:t.estimatedMinutes||a.defaultMinutes,...w};}
+ if(input.taskId){const t=await task('task.get',{id:input.taskId});if(!t||t.deletedAt||t.completedAt)throw Error('任务不可加入规划');if((await data.query('occurrences',{filter:{field:'taskId',op:'eq',value:t.id},limit:1})).length)throw Error('任务已在规划中');const w=input.window||{},a=await availabilityGet();value={id:'task:'+t.id,taskId:t.id,ruleId:null,kind:'once',title:t.title,optional:false,status:'pending',weekdays:[1,2,3,4,5,6,7],timezone:a.timezone,priority:t.priority||0,estimatedMinutes:t.estimatedMinutes||a.defaultMinutes,...w};}
  else{if(!old){if(!input.candidate)throw Error('实例不存在');const r=range({startDate:input.candidate.startDate,days:28},await clock.today());const current=(await state(r)).candidates.find(c=>c.id===input.id);if(!current)throw Error('候选已变化，请刷新');value={...current};delete value.task;}else value={...old};const changes=input.changes||{};if(value.taskId&&changes.status==='cancelled'){if(Object.keys(changes).length!==1)throw Error('取消任务请单独操作');return taskSetCancelled({id:value.taskId,cancelled:true});}if(value.taskId&&value.status==='confirmed'&&Object.keys(changes).some(k=>!['locked','status'].includes(k)))throw Error('已确认安排请在建议预览中调整并再次确认');for(const k of Object.keys(changes))if(!['locked','status','startDate','endDate','times','estimatedMinutes','priority'].includes(k))throw Error('不支持的实例修改');if(changes.status&&!['pending','skipped','cancelled'].includes(changes.status))throw Error('状态无效');if(value.taskId&&changes.status&&changes.status!=='pending'){const current=await task('task.get',{id:value.taskId});if(current?.completedAt)throw Error('请先撤销完成记录');if(current?.locked)throw Error('固定时间任务需先解除固定');if(current){if(value.createdByPlanner)await prepare('task.restore',{id:current.id,expected:current,value:null});else await prepare('task.updateFields',{id:current.id,expectedUpdatedAt:current.updatedAt,changes:{plannedDate:null}});}value.previousTaskId=value.taskId;value.taskId=null;delete value.task;}if(value.taskId&&changes.locked!==undefined){const current=await task('task.get',{id:value.taskId});if(current)await prepare('task.updateFields',{id:current.id,expectedValues:current,changes:{locked:changes.locked}});}value={...value,...changes};}
  day(value.startDate);day(value.endDate);if(value.startDate>value.endDate)throw Error('日期窗口无效');value.times=slots(value.times);integer(value.estimatedMinutes,1,1439,'耗时');integer(value.priority,0,3,'优先级');if(value.locked!==undefined&&typeof value.locked!=='boolean')throw Error('锁定需为开关');return result([write('occurrences',value)],value);}
 async function instant(date,time,zone){const r=await clock.toUtc({date,time,zone});if(r.status!=='unique')throw Error(`${date} ${time} 在 ${zone} 为${r.status==='ambiguous'?'歧义':'不存在'}时刻，请修改时段`);return r.instants[0];}
@@ -78,18 +129,20 @@ function revisionToken(t){return 'v1:'+canonical(boardFields.map(k=>t[k]??null))
 function boardTask(t){return {...Object.fromEntries(boardFields.filter(k=>t[k]!==undefined).map(k=>[k,t[k]])),revisionToken:revisionToken(t)};}
 export async function boardGet(input={}){
  const candidateOffset=integer(input.candidateOffset??0,0,Number.MAX_SAFE_INTEGER,'候选偏移'),candidateLimit=integer(input.candidateLimit??100,1,200,'候选页大小'),onlyDeadline=input.onlyDeadline??false;if(typeof onlyDeadline!=='boolean')throw Error('仅有截止需为开关');
- // state() already read this invocation's complete raw task snapshot. Reuse it
- // for display occupancy; command validation retains its fresh task.range read.
- const s=await state({days:5,...input},true),b=await busyState(s,{includeBlocks:false,taskSnapshot:s.tasks}),content=new Map((await all('taskContent')).map(c=>[c.id,c]));
+ const s=await state({days:5,...input},true),window=s.window;
+ const b=await busyState(s,{includeBlocks:false,taskSnapshot:s.tasks});
+ const scheduledTasks=b.tasks.filter(t=>!t.deletedAt&&!t.archivedAt&&t.plannedStartAt&&t.plannedEndAt&&intervalsOverlap({startAt:t.plannedStartAt,endAt:t.plannedEndAt},window));
+ const pending=s.candidates.filter(c=>!c.task?.plannedStartAt&&['pending','overdue'].includes(c.status)&&(!onlyDeadline||!!c.task?.dueDate)).sort((a,b)=>Number(!a.task?.dueDate)-Number(!b.task?.dueDate)||(a.task?.dueDate||'').localeCompare(b.task?.dueDate||'')||a.id.localeCompare(b.id)),candidateTotal=pending.length;
+ const selected=pending.slice(candidateOffset,candidateOffset+candidateLimit);
+ const visibleIds=new Set([...scheduledTasks.map(t=>t.id),...selected.map(c=>c.taskId).filter(Boolean)]);
+ const content=new Map((await byIds([...visibleIds],'id',filter=>data.query('taskContent',{filter,limit:100}))).map(c=>[c.id,c]));
  const visibleTask=t=>({...boardTask(t),...(t.projectId?{projectId:t.projectId,folderId:t.folderId||null,projectName:t.projectName}:{}),...(content.get(t.id)?.location?{location:content.get(t.id).location}:{})});
- const window={startAt:await instant(s.r.startDate,'00:00',s.a.timezone),endAt:await instant(add(s.r.endDate,1),'00:00',s.a.timezone)};
- const items=[...b.tasks.filter(t=>!t.deletedAt&&!t.archivedAt&&t.plannedStartAt&&t.plannedEndAt&&intervalsOverlap({startAt:t.plannedStartAt,endAt:t.plannedEndAt},window)).map(t=>({...visibleTask(t),taskId:t.id,cancelled:s.cancelled.has(t.id),startAt:t.plannedStartAt,endAt:t.plannedEndAt,readOnly:false,sourceLabel:'任务'})),...b.courseItems.map(c=>({...c,id:'course:'+c.id,sourceId:c.id,title:c.title||c.courseName||c.name||'课程',readOnly:true,sourceLabel:'课程'}))].filter(t=>intervalsOverlap(t,window));
+ const items=[...scheduledTasks.map(t=>({...visibleTask(t),taskId:t.id,cancelled:s.cancelled.has(t.id),startAt:t.plannedStartAt,endAt:t.plannedEndAt,readOnly:false,sourceLabel:'任务'})),...b.courseItems.map(c=>({...c,id:'course:'+c.id,sourceId:c.id,title:c.title||c.courseName||c.name||'课程',readOnly:true,sourceLabel:'课程'}))].filter(t=>intervalsOverlap(t,window));
  const positions=await localPositions(items,s.a.timezone),scheduled=[],busy=[];
  items.forEach((t,i)=>(t.readOnly?busy:scheduled).push({...t,...positions[i]}));
  s.a.busy.forEach((b,i)=>{if(b.date>=s.r.startDate&&b.date<=s.r.endDate)busy.push({id:'manual:'+b.date+':'+b.start+':'+i,sourceId:i,title:b.title||'忙碌时段',readOnly:true,sourceLabel:'忙碌时段',locked:true,startDate:b.date,start:b.start,startMinute:minute(b.start),endDate:b.date,end:b.end,endMinute:minute(b.end)});});
- const pending=s.candidates.filter(c=>!c.task?.plannedStartAt&&['pending','overdue'].includes(c.status)&&(!onlyDeadline||!!c.task?.dueDate)).sort((a,b)=>Number(!a.task?.dueDate)-Number(!b.task?.dueDate)||(a.task?.dueDate||'').localeCompare(b.task?.dueDate||'')||a.id.localeCompare(b.id)),candidateTotal=pending.length;
- const candidates=pending.slice(candidateOffset,candidateOffset+candidateLimit).map(c=>{const clean={...c};delete clean.notes;if(c.task)clean.task=visibleTask(c.task);return clean;});
- const visibleIds=new Set([...scheduled.map(t=>t.id),...candidates.map(c=>c.taskId).filter(Boolean)]),tasks=s.tasks.filter(t=>visibleIds.has(t.id)).map(visibleTask);
+ const candidates=selected.map(c=>{const clean={...c};delete clean.notes;if(c.task)clean.task=visibleTask(c.task);return clean;});
+ const tasks=s.tasks.filter(t=>visibleIds.has(t.id)).map(visibleTask);
  return {range:s.r,timezone:s.a.timezone,defaultMinutes:s.a.defaultMinutes,tasks,candidates,candidateTotal,candidateOffset,candidateLimit,hasMoreCandidates:candidateOffset+candidates.length<candidateTotal,scheduled,busy,warnings:b.warnings,conflicts:b.conflicts};
 }
 async function recordTasks(kind,key,changes,extraWrites=[]){

@@ -311,6 +311,39 @@ class CollectionStore {
     String collection,
     Map<String, Object?> options, {
     SnapshotSession? session,
+  }) async => (await _readPage(
+    actor,
+    collection,
+    options,
+    session: session,
+    includeTotal: false,
+  )).rows;
+
+  Future<Map<String, Object?>> queryPage(
+    ModuleActor actor,
+    String collection,
+    Map<String, Object?> options, {
+    SnapshotSession? session,
+  }) async {
+    // The count and rows must describe the same SQLite snapshot.
+    final page = await db.transaction(
+      () => _readPage(
+        actor,
+        collection,
+        options,
+        session: session,
+        includeTotal: true,
+      ),
+    );
+    return {'rows': page.rows, 'total': page.total!};
+  }
+
+  Future<CollectionPage> _readPage(
+    ModuleActor actor,
+    String collection,
+    Map<String, Object?> options, {
+    SnapshotSession? session,
+    required bool includeTotal,
   }) async {
     requireActive(actor);
     await definition(actor, collection);
@@ -363,11 +396,12 @@ class CollectionStore {
           offset,
           limit,
           revision,
+          includeTotal: includeTotal,
         );
         if (page != null) {
           mode = 'sql';
-          decoded = page.length;
-          returned = page.length;
+          decoded = page.rows.length;
+          returned = page.rows.length;
           outcome = 'ok';
           return page;
         }
@@ -391,7 +425,7 @@ class CollectionStore {
       final page = result.page;
       returned = page.length;
       outcome = 'ok';
-      return page;
+      return (rows: page, total: result.total);
     } finally {
       trace?.finish(
         arguments: {

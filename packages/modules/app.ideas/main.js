@@ -76,6 +76,9 @@ export async function render({context = {}, state = {}, event, formValues = {}} 
       if (state.query !== forms.query) state.scrollRequest = (state.scrollRequest || 0) + 1;
       state.query = forms.query; state.limit = 40;
       if (type === 'clearSearch') result.clearForms = ['query'];
+    } else if (type === 'openTarget') {
+      if (event.kind === 'project') await ui.navigate('app.tasks.directory', {projectId: event.id});
+      else await ui.navigate('app.tasks.projectTask', {taskId: event.id});
     } else if (type === 'openDay' || type === 'openSearch') {
       if (type === 'openDay') await ui.navigate('app.ideas.day', {date: event.date});
       else await ui.navigate('app.ideas.search', {favorite: !!state.favorite});

@@ -3,7 +3,7 @@ import {cleanTitle, validDate, nextUpdatedAt, check, canonical} from './task_val
 import {validateFolder, projectFields, buildOutline, records} from './projects.js';
 import {completionRound, recordTaskActivity, scheduleChanged, undoActivity} from './project_activity.js';
 export {migrateProjectActivity} from './project_migration.js';
-export {folderList, folderSave, projectEdit, projectPick, projectUndoPick, projectMoveTasks} from './projects.js';
+export {folderList, folderSave, folderDelete, projectDelete, projectEdit, projectPick, projectUndoPick, projectMoveTasks} from './projects.js';
 export {projectPage} from './project_page.js';
 export const projectOutline=input=>buildOutline(input,newTask);
 const ref=id=>({moduleId:'app.tasks',serviceId:id,majorVersion:1});

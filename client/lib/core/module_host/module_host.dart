@@ -802,6 +802,7 @@ class ModuleHost {
       'data.contract',
       'data.get',
       'data.query',
+      'data.queryPage',
       'services.query',
       'services.directory',
       'extensions.query',
@@ -829,6 +830,7 @@ class ModuleHost {
           'data.contract',
           'data.get',
           'data.query',
+          'data.queryPage',
           'data.migrationHistory',
           'ids.new',
           'clock.now',
@@ -850,6 +852,7 @@ class ModuleHost {
         ![
           'data.get',
           'data.query',
+          'data.queryPage',
           'data.migrationHistory',
           'ids.new',
           'clock.now',
@@ -897,6 +900,14 @@ class ModuleHost {
           actor,
           string(args['collection'], 'collection'),
           string(args['id'], 'id'),
+          session: session,
+        );
+      case 'data.queryPage':
+        pageReads?.add(actor.moduleId);
+        return store.queryPage(
+          actor,
+          string(args['collection'], 'collection'),
+          args,
           session: session,
         );
       case 'data.query':

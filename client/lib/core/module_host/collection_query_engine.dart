@@ -8,6 +8,8 @@ typedef CollectionSql = Future<List<Map<String, Object?>>> Function(
   List<Object?> args,
 ]);
 
+typedef CollectionPage = ({List<Object?> rows, int? total});
+
 /// Query execution owns scalar equivalence and its bounded metadata cache.
 /// Authorization, collection revisions and transaction overlays stay in the store.
 class CollectionQueryEngine {
@@ -17,14 +19,15 @@ class CollectionQueryEngine {
 
   /// Keep filtering and pagination inside SQLite when its scalar semantics
   /// exactly match the Dart fallback. Checks return metadata only, never records.
-  Future<List<Object?>?> sqlPage(
+  Future<CollectionPage?> sqlPage(
     List<String> scope,
     String collection,
     Map<String, Object?> options,
     int offset,
     int limit,
-    int revision,
-  ) async {
+    int revision, {
+    required bool includeTotal,
+  }) async {
     final compiler = _ScalarQueryCompiler();
     final predicate = compiler.filter(options['filter']);
     if (predicate == null) return null;
@@ -119,14 +122,27 @@ class CollectionQueryEngine {
       'ORDER BY ${orderBy.join(',')} LIMIT ? OFFSET ?',
       [...scope, ...compiler.args, ...orderArgs, limit, offset],
     );
-    return (freezeJson([
+    int? total;
+    if (includeTotal) {
+      if (rows.length < limit && (offset == 0 || rows.isNotEmpty)) {
+        total = offset + rows.length;
+      } else {
+        final count = await sql(
+          'SELECT COUNT(*) AS total FROM host_records WHERE $where AND ($predicate)',
+          [...scope, ...compiler.args],
+        );
+        total = count.single['total'] as int;
+      }
+    }
+    final values = (freezeJson([
       for (final row in rows) jsonDecode(row['value'] as String),
     ]) as List).cast<Object?>();
+    return (rows: values, total: total);
   }
 
   /// Keyset chunks bound decoded memory even when a predicate cannot use SQL.
   /// A bounded max heap retains only offset + limit rows for sorted queries.
-  Future<({List<Object?> page, int decoded})> fallbackPage(
+  Future<({List<Object?> page, int decoded, int total})> fallbackPage(
     List<String> scope,
     Map<String, Object?> options,
     List<Map<String, Object?>> overlay,
@@ -154,8 +170,9 @@ class CollectionQueryEngine {
     var matched = 0, decoded = 0;
     void include(Object? value) {
       if (value == null || !matches(object(value), options['filter'])) return;
+      matched++;
       if (sorts.isEmpty) {
-        if (matched++ >= offset && page.length < limit) page.add(value);
+        if (matched > offset && page.length < limit) page.add(value);
         return;
       }
       if (heap.length < capacity) {
@@ -214,7 +231,11 @@ class CollectionQueryEngine {
       heap.sort(order);
       page.addAll(heap.skip(offset).take(limit));
     }
-    return (page: (freezeJson(page) as List).cast<Object?>(), decoded: decoded);
+    return (
+      page: (freezeJson(page) as List).cast<Object?>(),
+      decoded: decoded,
+      total: matched,
+    );
   }
 
   static Object? field(Object? value, String path) {

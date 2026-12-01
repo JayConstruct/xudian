@@ -32,8 +32,23 @@ function folderPath(f,folders){
   while(f&&!seen.has(f.id)){names.unshift(f.name);seen.add(f.id);f=folders.get(f.parentId);}
   return names.join(' / ');
 }
-function folderOptions(folders,projectId,label){
-  return [option('',label),...[...folders.values()].filter(f=>f.projectId===projectId).map(f=>option(f.id,folderPath(f,folders)))];
+function folderOptions(folders,projectId,label,excludeId){
+  const excluded=new Set();
+  if(excludeId){
+    const children=new Map();
+    for(const f of folders.values()){
+      if(!children.has(f.parentId))children.set(f.parentId,[]);
+      children.get(f.parentId).push(f.id);
+    }
+    const pending=[excludeId];
+    while(pending.length){
+      const id=pending.pop();
+      if(excluded.has(id))continue;
+      excluded.add(id);
+      for(const child of children.get(id)||[])pending.push(child);
+    }
+  }
+  return [option('',label),...[...folders.values()].filter(f=>(f.projectId||null)===projectId&&!excluded.has(f.id)).map(f=>option(f.id,folderPath(f,folders)))];
 }
 async function command(id,input,confirmation){
   const plan=await services.prepare({moduleId:'app.tasks',serviceId:id,majorVersion:1},input);
@@ -154,7 +169,12 @@ export async function projectPage({state={},event={},context={}}){
     const pinned=pins.includes(kind+':'+id);
     return action(pinned?'取消固定':'固定到跟进',pinned?'unpin':'pin',pinEvent(kind,id));
   };
-  const projectActions=proj=>[pinAction('project',proj.id),action('项目设置','sliders',{type:'editProject',projectId:proj.id})];
+  const moreActions=(kind,item)=>({label:'更多',icon:'more',children:[
+    action('编辑','edit',kind==='project'?{type:'editProject',projectId:item.id}:{type:'saveFolder',id:item.id}),
+    action('移动','folder',{type:'moveItem',kind,id:item.id}),
+    {...action('删除','delete',{type:'deleteItem',kind,...revision(item)}),tone:'danger'},
+  ]});
+  const projectActions=proj=>[pinAction('project',proj.id),moreActions('project',proj)];
   const editProject=event.projectId?projects.get(event.projectId):p;
   try {
     if(root&&event.type==='tab'&&tabs.includes(event.tab)){
@@ -176,12 +196,38 @@ export async function projectPage({state={},event={},context={}}){
     if(event.type==='newProject'||event.type==='editProject'){
       if(await projectDialog(event.type==='newProject'?null:editProject,event.type==='newProject'?folderId:editProject.folderId,folders,today))return projectPage({state,context});
     }
+    if(event.type==='moveItem'||event.type==='deleteItem'){
+      const isFolder=event.kind==='folder';
+      const item=(isFolder?folders:projects).get(event.id);
+      if(!item)throw Error('条目已变更，请刷新');
+      const label=isFolder?'分类':'项目';
+      if(event.type==='deleteItem'){
+        const message=isFolder?'直接内容将移至上一级。':'项目内的任务将保留为无项目任务。';
+        if(await command(isFolder?'project.folder.delete':'project.delete',
+          {id:item.id,expectedUpdatedAt:event.expectedUpdatedAt},
+          {title:'删除'+label,message:'删除「'+item.name+'」？'+message,confirmLabel:'删除'}))return projectPage({state,context});
+      }else{
+        const current=(isFolder?item.parentId:item.folderId)||'';
+        const options=folderOptions(folders,isFolder?item.projectId||null:null,
+          isFolder?(item.projectId?'项目直属':'目录顶层'):'未分类',isFolder?item.id:null).filter(o=>o.value!==current);
+        if(!options.length)throw Error('没有其他可移入的位置');
+        const values=await ui.dialog({presentation:'compact',title:'移动'+label,description:item.name,
+          fields:[field('to','移至',options[0].value,{type:'select',options})]});
+        if(values){
+          const destination=options.find(o=>o.value===values.to);
+          const input=isFolder?{name:item.name,projectId:item.projectId||null,parentId:destination.value||null}:{folderId:destination.value||null};
+          if(await command(isFolder?'project.folder.save':'project.edit',{...revision(item),...input},
+            {title:'移动'+label,message:item.name+' → '+destination.label,confirmLabel:'移动'}))return projectPage({state,context});
+        }
+      }
+    }
     if(event.type==='saveFolder'){
-      const old=folders.get(event.id),values=await ui.dialog({presentation:'compact',title:old?'分类设置':'新建分类',fields:[
+      const old=folders.get(event.id);
+      if(event.id&&!old)throw Error('分类已变更，请刷新');
+      const values=await ui.dialog({presentation:'compact',title:old?'分类设置':'新建分类',fields:[
         field('name','分类名称',old?.name||'',{required:true}),
-        ...(old?[field('parentId','上级分类',old.parentId||'',{type:'select',options:folderOptions(folders,projectId,p?'项目直属':'目录顶层').filter(o=>o.value!==old.id)})]:[]),
       ]});
-      if(values&&await command('project.folder.save',{name:values.name,projectId,parentId:(old?values.parentId:folderId)||null,...(old?revision(old):{})},{title:old?'保存分类设置':'新建分类',message:values.name,confirmLabel:old?'保存':'创建'}))return projectPage({state,context});
+      if(values&&await command('project.folder.save',{name:values.name,projectId,parentId:(old?old.parentId:folderId)||null,...(old?revision(old):{})},{title:old?'保存分类设置':'新建分类',message:values.name,confirmLabel:old?'保存':'创建'}))return projectPage({state,context});
     }
     if(event.type==='newTask'){
       const values=await ui.dialog({presentation:'compact',title:'新建任务',fields:[field('title','任务名称','',{required:true}),field('estimatedMinutes','预计分钟（可留空）')]});
@@ -396,7 +442,7 @@ export async function projectPage({state={},event={},context={}}){
         const total=p?tasks.filter(t=>t.folderId===f.id).length:[...projects.values()].filter(proj=>proj.folderId===f.id).length;
         const subtitle=[subFolders?subFolders+' 个分类':'',total+' '+(p?'项任务':'个项目')].filter(Boolean).join(' · ');
         children.push(wrap('folder:'+f.id,row(f.name,subtitle,open(projectId,f.id),'folder'),
-          [action('分类设置','sliders',{type:'saveFolder',id:f.id})],f.updatedAt),divider);
+          [moreActions('folder',f)],f.updatedAt),divider);
       }
       if(root){
         const count=[...projects.values()].filter(proj=>!proj.folderId).length;

@@ -9,6 +9,8 @@ source scripts/dev-env.sh
 python3 -m scripts.verification.verify_schedule_week_picker
 ```
 
+在配置了按需模拟器的 Linux 工作站，用 `xudian-device python3 -m scripts.verification.verify_schedule_week_picker` 启动设备并在复验结束后释放它；下方历史脚本也可用同一前缀运行。
+
 从仓库根目录执行，可用 `--serial` 指定设备，默认是 `emulator-5554`。脚本从模块管理详情读取已启用的 `app.schedule` 版本和包摘要，验证取消、选周、恢复原周和「切换课表」入口，并核对 APK 摘要。结果写入 `dist/verification/emulator/schedule-week-grid-emulator.json`。
 
 ## 历史场景复验

@@ -3,8 +3,8 @@
   "manifest": {
     "id": "app.ideas",
     "name": "想法",
-    "version": "1.3.0",
-    "hostApi": "^1.62.0",
+    "version": "1.3.1",
+    "hostApi": "^1.63.0",
     "dataVersion": 1,
     "permissions": [
       "ui",
@@ -15,7 +15,7 @@
     "dependencies": [
       {
         "moduleId": "app.tasks",
-        "version": "^1.8.0"
+        "version": "^1.11.1"
       }
     ],
     "description": "随手记录想法，按日期或关键词回看，收藏并从原文创建任务或项目。",

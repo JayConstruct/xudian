@@ -7,8 +7,8 @@
   },
   {
     "id": "app.tasks",
-    "asset": "assets/modules/app.tasks-1.11.2.xmodule",
-    "sha256": "b4b6a5caa26bac2a26d1596f039d097273c68e91961f54e90518ff2df58fa209",
+    "asset": "assets/modules/app.tasks-1.12.0.xmodule",
+    "sha256": "bf196186b30c6e90d1ed1686855597f6d0a20eb0ca71f957333df34baa45edf4",
     "default": true
   },
   {

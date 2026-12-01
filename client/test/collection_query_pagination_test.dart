@@ -89,6 +89,51 @@ void main() {
   }
 
   test(
+    'page totals cover filtered rows beyond the offset and staged changes',
+    () async {
+      await records([
+        {'id': 'a', 'active': true},
+        {'id': 'b', 'active': true},
+        {'id': 'c', 'active': false},
+      ]);
+      final options = {
+        'filter': {'field': 'active', 'op': 'eq', 'value': true},
+        'sort': [
+          {'field': 'id', 'direction': 'desc'},
+        ],
+        'offset': 9,
+        'limit': 1,
+      };
+      expect(await store.queryPage(actor, 'records', options), {
+        'rows': [],
+        'total': 2,
+      });
+      final session = SnapshotSession(actor, 'count-overlay');
+      for (final id in ['a', 'b', 'c']) {
+        session.writes[id] = {
+          'moduleId': actor.moduleId,
+          'space': actor.space,
+          'collection': 'records',
+          'id': id,
+          'value': id == 'c' ? {'id': id, 'active': true} : null,
+        };
+      }
+      expect(
+        await store.queryPage(actor, 'records', {
+          ...options,
+          'offset': 0,
+        }, session: session),
+        {
+          'rows': [
+            {'id': 'c', 'active': true},
+          ],
+          'total': 1,
+        },
+      );
+    },
+  );
+
+  test(
     'unrelated writes retain SQL pagination and report bounded decoding',
     () async {
       await records(

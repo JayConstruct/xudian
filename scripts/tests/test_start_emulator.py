@@ -1,4 +1,4 @@
-"""Exercise the WSL startup flow with fake external processes."""
+"""Exercise the Linux and WSL startup flows with fake external processes."""
 import base64
 import json
 import os
@@ -154,6 +154,24 @@ elif 'getprop' in args:
         return subprocess.run(['bash', str(self.root / 'scripts' / SCRIPT.name), *args],
                               env=dict(self.env, START_TEST_MODE=mode),
                               input=answer, capture_output=True, text=True, timeout=10)
+
+    def test_linux_preview_and_start_use_the_manual_debug_target(self):
+        tools = self.root / '.tools'
+        tools.mkdir(exist_ok=True)
+        (tools / 'with-emulator').symlink_to('/bin/true')
+        self.tool('uname', 'print("6.12-amd64")')
+        self.tool('systemctl', '''import sys
+from pathlib import Path
+(Path(os.environ['START_TEST_ROOT']) / 'systemctl-call').write_text(' '.join(sys.argv[1:]))''')
+        command = '--user start xudian-android-debug.target'
+        self.assertIn(command, self.run_script('--dry-run').stdout)
+        call = self.root / 'systemctl-call'
+        self.assertFalse(call.exists())
+        self.assertNotEqual(self.run_script('--port', '5556').returncode, 0)
+        self.assertFalse(call.exists())
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(call.read_text(), command)
 
     def test_launch_waits_and_quotes_windows_path_literally(self):
         path = "D:\\Android SDK\\中文'$(literal)\\emulator.exe"

@@ -1,6 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+start_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -x "$start_root/.tools/with-emulator" && "$(uname -r)" != *[Mm]icrosoft* ]]; then
+  case "${1:-}" in
+    --help|-h)
+      echo '用法：scripts/start-emulator.sh [--dry-run]'
+      echo '为手动调试启动本机配置的模拟器，等待 Android 就绪。'
+      echo '结束调试：systemctl --user stop xudian-android-debug.target'
+      echo '单次设备任务：xudian-device 命令 [参数...]'
+      exit 0 ;;
+  esac
+  if [[ $# == 1 && "$1" == --dry-run ]]; then
+    echo 'systemctl --user start xudian-android-debug.target'
+    exit 0
+  fi
+  adb_host="${XUDIAN_ADB_HOST:-127.0.0.1}"
+  if (( $# )) || [[ "${XUDIAN_ADB_PORT:-5037}" != 5037 ]] ||
+      [[ "$adb_host" != 127.0.0.1 && "$adb_host" != localhost ]]; then
+    echo '本机服务管理默认 AVD 和本地 ADB 5037；请运行 --help 查看本机用法。' >&2
+    exit 2
+  fi
+  systemctl --user start xudian-android-debug.target
+  echo '模拟器已就绪。结束手动调试：systemctl --user stop xudian-android-debug.target'
+  exit 0
+fi
+
 usage() {
   cat <<'EOF'
 用法：scripts/start-emulator.sh [选项]
@@ -107,7 +132,6 @@ if "$dry_run"; then
 fi
 
 [[ "$(uname -r)" == *[Mm]icrosoft* ]] || fail '此脚本用于 WSL + Windows Android 模拟器。'
-start_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$start_root/scripts/dev-env.sh"
 for tool in adb timeout flock; do
   command -v "$tool" >/dev/null || fail "找不到 $tool，请先准备开发环境。"

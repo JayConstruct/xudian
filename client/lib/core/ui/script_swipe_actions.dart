@@ -20,7 +20,9 @@ class ScriptSwipeAction {
     this.danger = false,
     this.copyText,
     this.command,
+    this.children = const [],
   });
+  final List<ScriptSwipeAction> children;
   final String label;
   final Map<String, Object?>? event, command;
   final String? copyText;
@@ -95,56 +97,76 @@ class ScriptSwipeConfig {
     if (raw is! List || raw.isEmpty || raw.length > maximum) {
       throw FormatException('swipeActions requires 1–$maximum actions');
     }
-    final actions = <ScriptSwipeAction>[];
-    for (final item in raw) {
-      final action = uiObject(item, {
-        'label',
-        'icon',
-        'event',
-        'command',
-        'copyText',
-        'disabled',
-        'dividerBefore',
-        'tone',
-      }, 'swipe action');
-      final label = action['label'], event = action['event'];
-      final disabled = action.containsKey('disabled')
-          ? action['disabled']
-          : false;
-      final glyph = action.containsKey('icon') ? icon(action['icon']) : null;
-      final copy = action.containsKey('copyText');
-      if (action.containsKey('command') &&
-          (trigger != 'longPress' || action['command'] is! Map)) {
-        throw const FormatException('Invalid long-press command');
+    List<ScriptSwipeAction> parseActions(List items, bool allowGroups) {
+      final actions = <ScriptSwipeAction>[];
+      for (final item in items) {
+        final action = uiObject(item, {
+          'label',
+          'icon',
+          'event',
+          'command',
+          'copyText',
+          'disabled',
+          'dividerBefore',
+          'tone',
+          if (allowGroups) 'children',
+        }, 'swipe action');
+        final label = action['label'], event = action['event'];
+        final disabled = action.containsKey('disabled')
+            ? action['disabled']
+            : false;
+        final glyph = action.containsKey('icon') ? icon(action['icon']) : null;
+        final copy = action.containsKey('copyText');
+        if (action.containsKey('command') &&
+            (trigger != 'longPress' || action['command'] is! Map)) {
+          throw const FormatException('Invalid long-press command');
+        }
+        final children = action['children'];
+        final group = action.containsKey('children');
+        if (group &&
+            (children is! List ||
+                children.isEmpty ||
+                children.length > 7 ||
+                copy ||
+                action.containsKey('command') ||
+                action.containsKey('event'))) {
+          throw const FormatException('Invalid swipe submenu');
+        }
+        if (label is! String ||
+            label.trim().isEmpty ||
+            (copy
+                ? action['copyText'] is! String ||
+                      action.containsKey('event') ||
+                      action.containsKey('command')
+                : !group && event is! Map) ||
+            disabled is! bool ||
+            action.containsKey('dividerBefore') &&
+                action['dividerBefore'] is! bool ||
+            action.containsKey('tone') && action['tone'] != 'danger' ||
+            action.containsKey('icon') &&
+                (action['icon'] is! String || glyph == null)) {
+          throw const FormatException('Invalid swipe action');
+        }
+        actions.add(
+          ScriptSwipeAction(
+            label,
+            (event as Map?)?.cast<String, Object?>(),
+            glyph,
+            disabled,
+            children: children is List
+                ? parseActions(children, false)
+                : const [],
+            command: (action['command'] as Map?)?.cast<String, Object?>(),
+            copyText: action['copyText'] as String?,
+            dividerBefore: action['dividerBefore'] == true,
+            danger: action['tone'] == 'danger',
+          ),
+        );
       }
-      if (label is! String ||
-          label.trim().isEmpty ||
-          (copy
-              ? action['copyText'] is! String ||
-                    action.containsKey('event') ||
-                    action.containsKey('command')
-              : event is! Map) ||
-          disabled is! bool ||
-          action.containsKey('dividerBefore') &&
-              action['dividerBefore'] is! bool ||
-          action.containsKey('tone') && action['tone'] != 'danger' ||
-          action.containsKey('icon') &&
-              (action['icon'] is! String || glyph == null)) {
-        throw const FormatException('Invalid swipe action');
-      }
-      actions.add(
-        ScriptSwipeAction(
-          label,
-          (event as Map?)?.cast<String, Object?>(),
-          glyph,
-          disabled,
-          command: (action['command'] as Map?)?.cast<String, Object?>(),
-          copyText: action['copyText'] as String?,
-          dividerBefore: action['dividerBefore'] == true,
-          danger: action['tone'] == 'danger',
-        ),
-      );
+      return actions;
     }
+
+    final actions = parseActions(raw, trigger == 'longPress');
     final extent = uiNumber(
       spec['extent'],
       trigger == 'longPress' ? 48 : raw.length * 48.0,
@@ -211,6 +233,8 @@ class _ScriptSwipeActionsState extends State<ScriptSwipeActions>
     });
   final menu = MenuController();
   final menuFocus = FocusNode();
+  final openGroupMenu = ValueNotifier<int>(0);
+  ScriptSwipeAction? initialGroup;
   final pointers = <int>{};
   ScriptUiResources? resources;
   ScrollPosition? position;
@@ -345,6 +369,13 @@ class _ScriptSwipeActionsState extends State<ScriptSwipeActions>
     if (!enabled || action.disabled || identity != widget.config.identity) {
       return;
     }
+    if (action.children.isNotEmpty) {
+      _close();
+      initialGroup = action;
+      openGroupMenu.value++;
+      initialGroup = null;
+      return;
+    }
     setState(() => locked = true);
     _close();
     try {
@@ -404,6 +435,10 @@ class _ScriptSwipeActionsState extends State<ScriptSwipeActions>
           Widget content = widget.child;
           if (widget.config.longPressMenu) {
             final actions = widget.config.actions;
+            final leaves = [
+              for (final action in actions)
+                if (action.children.isEmpty) action else ...action.children,
+            ];
             content = WorkspacePopupMenu(
               key: ValueKey(identity),
               longPressChild: widget.child,
@@ -411,46 +446,11 @@ class _ScriptSwipeActionsState extends State<ScriptSwipeActions>
               highlightOutset: widget.config.highlightOutset,
               enabled: enabled,
               haptics: PopupMenuTheme.of(context).enableFeedback ?? true,
-              items: [
-                for (final (index, action) in actions.indexed) ...[
-                  if (action.dividerBefore) const PopupMenuDivider(height: 5),
-                  PopupMenuItem<int>(
-                    value: index,
-                    height: 43,
-                    enabled: !action.disabled,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Row(
-                      children: [
-                        if (action.icon != null) ...[
-                          UiIcon(
-                            action.icon,
-                            size: 19,
-                            color: action.danger
-                                ? Theme.of(context).colorScheme.error
-                                : Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 10),
-                        ],
-                        Flexible(
-                          child: Text(
-                            action.label,
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: action.danger
-                                  ? Theme.of(context).colorScheme.error
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
+              items: const [],
+              openSignal: openGroupMenu,
+              buildMenuContent: () => _RowMenu(actions, leaves, initialGroup),
               onSelected: (index) =>
-                  unawaited(_dispatch(actions[index], identity)),
+                  unawaited(_dispatch(leaves[index], identity)),
             );
           }
           final body = !swipe
@@ -660,9 +660,92 @@ class _ScriptSwipeActionsState extends State<ScriptSwipeActions>
     resources?.release(this);
     resources?.forget(this);
     position?.isScrollingNotifier.removeListener(_scrollChanged);
+    openGroupMenu.dispose();
     menuFocus.dispose();
     controller.dispose();
     super.dispose();
+  }
+}
+
+class _RowMenu extends StatefulWidget {
+  const _RowMenu(this.actions, this.leaves, this.initialGroup);
+  final List<ScriptSwipeAction> actions, leaves;
+  final ScriptSwipeAction? initialGroup;
+
+  @override
+  State<_RowMenu> createState() => _RowMenuState();
+}
+
+class _RowMenuState extends State<_RowMenu> {
+  late ScriptSwipeAction? group = widget.initialGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope<int>(
+      canPop: group == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && group != null) setState(() => group = null);
+      },
+      child: ListBody(
+        children: [
+          if (group != null) ...[
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.arrow_back),
+              title: const Text('返回上级菜单'),
+              onTap: () => setState(() => group = null),
+            ),
+            const Divider(height: 5),
+          ],
+          for (final action in group?.children ?? widget.actions) ...[
+            if (action.dividerBefore) const PopupMenuDivider(height: 5),
+            if (action.children.isNotEmpty)
+              ListTile(
+                dense: true,
+                enabled: !action.disabled,
+                leading: action.icon == null
+                    ? null
+                    : UiIcon(action.icon, size: 19),
+                title: Text(action.label),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => setState(() => group = action),
+              )
+            else
+              PopupMenuItem<int>(
+                value: widget.leaves.indexOf(action),
+                height: 43,
+                enabled: !action.disabled,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    if (action.icon != null) ...[
+                      UiIcon(
+                        action.icon,
+                        size: 19,
+                        color: action.danger
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Flexible(
+                      child: Text(
+                        action.label,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: action.danger
+                              ? Theme.of(context).colorScheme.error
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

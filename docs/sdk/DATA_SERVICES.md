@@ -6,6 +6,7 @@
 
 - `data.get(collection,id)`：只读本模块已声明集合；不存在返回 null。
 - `data.query(collection,{filter,sort,offset,limit})`：filter 支持 all/any 与 `{field,op,value}`；op 为 eq/ne/lt/lte/gt/gte/in/isNull。sort 为 `{field,direction}` 数组；分页上限 10000。
+- 宿主 API 1.63 起，`data.queryPage(collection,options)` 接受与 `data.query` 相同的条件，返回同一快照内的 `{rows,total}`。总数按筛选条件计算，包含当前命令已暂存的写入，分页只作用于 rows。
 - `data.watch(collection,options,listener)`、`services.watch(ref,input,listener)`：返回可关闭订阅句柄；停用时自动释放。
 - `services.directory()`：当前启用服务及 tool 元数据目录；目录不授予调用权限。
 - `services.query(ref,input)`：只读，校验输入/输出 Schema。

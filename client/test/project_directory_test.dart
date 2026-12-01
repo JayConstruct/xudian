@@ -138,11 +138,13 @@ void main() {
         expect(object(activity['child'])['icon'], 'briefcase');
         expect(objects(activity['actions']).map((a) => a['icon']), [
           'pin',
-          'sliders',
+          'more',
         ]);
         expect(objects(activity['actions']).map((a) => a['label']), [
-          '固定到跟进', '项目设置',
+          '固定到跟进', '更多',
         ]);
+        expect(objects(objects(activity['actions']).last['children']).map((a) => a['label']),
+          ['编辑', '移动', '删除']);
         final queued = await page(p, event: queue['event']);
         expect(object(queued['state'])['error'], isNull);
         final queuedRow = nodes(queued).singleWhere(
@@ -216,6 +218,24 @@ void main() {
         expect(object(ai['replaceForms'])['message'], contains('交付'));
       },
     );
+    test('deleting a folder promotes its contents and deleting a project keeps its tasks', () async {
+      final parent = await run('project.folder.save', {'name': '上级'});
+      final folder = await run('project.folder.save', {'name': '子级', 'parentId': parent['id']});
+      final sub = await run('project.folder.save', {'name': '下级', 'parentId': folder['id']});
+      final project = await run('project.create', {'name': '测试', 'folderId': folder['id']});
+      final inner = await run('project.folder.save', {'name': '项目内', 'projectId': project['id']});
+      final task = await run('task.create', {'title': '任务', 'projectId': project['id'], 'folderId': inner['id']});
+      await run('project.folder.delete', {'id': folder['id'], 'expectedUpdatedAt': folder['updatedAt']});
+      final moved = await saved('projects', project['id']);
+      expect(moved['folderId'], parent['id']);
+      expect((await saved('projectFolders', sub['id']))['parentId'], parent['id']);
+      await run('project.delete', {'id': moved['id'], 'expectedUpdatedAt': moved['updatedAt']});
+      final kept = await saved('tasks', task['id']);
+      expect(kept['title'], '任务');
+      expect(kept['projectId'], isNull);
+      expect(kept['folderId'], isNull);
+      expect((await saved('projects', moved['id']))['archivedAt'], isNotNull);
+    });
     test('moving a task tree preserves ownership and evaluates delay on the local end date', () async {
       final project = await run('project.create', {
         'name': '上线',

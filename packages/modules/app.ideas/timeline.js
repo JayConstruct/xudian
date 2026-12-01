@@ -31,10 +31,12 @@ function historyPanel(history) {
   for (const [index, item] of history.entries()) {
     if (index) children.push({type: 'divider'});
     const task = item.kind === 'task';
-    children.push(inset([row([glyph(task ? 'tasks' : 'folder', 18), {
+    const line = inset([row([glyph(task ? 'tasks' : 'folder', 18), {
       ...column([text(item.name, 'body', {weight: 'semibold'}),
         text((task ? '任务' : '项目') + ' · ' + when(item.created), 'caption')]), flex: 1,
-    }], 10)], [0, 8, 0, 8]));
+    }], 10)], [0, 8, 0, 8]);
+    children.push({type: 'card', padding: 0, radius: 0, children: [line],
+      event: {type: 'openTarget', kind: item.kind, id: item.targetId}});
   }
   return card(children, 12, {radius: 15});
 }
@@ -66,7 +68,8 @@ function timelineRow(idea, state, query, first, last, divider) {
     variant: 'compact', filled: linked, first, last, divider, child: menu};
 }
 
-// Keep only the visible slice when searching or counting a large collection.
+// Keyword matching retains QuickJS Unicode casing. Ordinary views let the
+// store count the filtered collection without transferring the hidden records.
 async function list(state, screen, query) {
   const rows = [];
   let total = 0;
@@ -74,7 +77,17 @@ async function list(state, screen, query) {
   const options = {sort: [{field: 'createdAt', direction: 'desc'}, {field: 'id', direction: 'desc'}]};
   if (screen === 'day') options.filter = {field: 'localDate', op: 'eq', value: state.date};
   if (screen !== 'day' && state.favorite) options.filter = {field: 'favorite', op: 'eq', value: true};
-  if (screen !== 'search' || needle) {
+  if (screen !== 'search') {
+    const visible = state.limit || pageSize;
+    const first = await data.queryPage('ideas', {...options, limit: Math.min(visible, 200)});
+    rows.push(...first.rows);
+    total = first.total;
+    while (rows.length < Math.min(visible, total)) {
+      const batch = await data.query('ideas', {...options, offset: rows.length, limit: Math.min(visible - rows.length, 200)});
+      rows.push(...batch);
+      if (batch.length < 200) break;
+    }
+  } else if (needle) {
     for (let offset = 0; ; offset += 200) {
       const batch = await data.query('ideas', {...options, offset, limit: 200});
       for (const idea of batch) {
