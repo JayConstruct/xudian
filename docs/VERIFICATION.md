@@ -2,11 +2,11 @@
 
 ## 最新公开发布
 
-2026-11-24 发布 Android 测试版 `v0.2.0-beta.35` 和想法模块 1.1.1，同步更新 AI、任务、课表、日程和 UI 示例。三组 CI 回归共通过 1966 项，三个公开 APK 已分别核对源码提交、ABI、固定签名、摘要和预装模块。模块商店已收录想法，八个公开模块包（含想法的两个历史版本）已匿名下载并核对。[本版说明](releases/v0.2.0-beta.35.md) · [结构化报告](verification/release-20261124-beta35.json)
+2026-12-02 发布 Android 测试版 `v0.2.0-beta.38`、任务 1.12.0、想法 1.3.1 和任务规划 1.17.3。三个架构的公开 APK 均已核对源码提交、版本、ABI、固定签名、SHA-256 和内置模块。三个独立模块包均已从公开地址取回，与商店索引及本地发布包一致。[本版说明](releases/v0.2.0-beta.38.md) · [校验报告](verification/release-20261202-beta38.json)
 
 ## 最近设备验收
 
-x86_64 模拟器保留已有数据，覆盖安装 `0.2.0-beta.35`，本机 versionCode 为 4294。已实测想法记录、按关键词搜索、返回与重开，核对了日程与课表切换、模块商店详情和离线恢复。最终候选复验了想法空态、收藏、重开和课表切换。[最终安装](../dist/verification/20261124T145503.202934Z-emulator-update/results.json) · [商店验收](../dist/verification/20261124T145503.202934Z-emulator-update/catalog/results.json) · [想法 18 个设计状态对照](../dist/verification/ideas-design-match/验收.md)
+x86_64 模拟器已覆盖更新至 beta.38，三个模块均已启用并核对摘要。实测项目和目录长按菜单的编辑、移动、删除、返回与重开，想法的全部与收藏切换，以及任务规划看板返回后重开。55 项本地 Flutter 回归通过，GitHub 三组完整 Flutter 测试均通过。[Android CI](https://github.com/JayConstruct/xudian/actions/runs/46710019646)
 
 ## 复验入口
 
