@@ -1,6 +1,6 @@
 # 当前版本文档
 
-当前 Android 测试版为 **v0.2.0-beta.38**，宿主 API 为 **1.64.0**。模块商店已更新任务 1.12.0、想法 1.3.1 和任务规划 1.17.3。[本版说明](releases/v0.2.0-beta.38.md) · [验证记录](VERIFICATION.md)
+当前 Android 测试版为 **v0.2.0-beta.39**，宿主 API 为 **1.67.0**。模块商店已更新想法 1.3.5。[本版说明](releases/v0.2.0-beta.39.md) · [验证记录](VERIFICATION.md)
 
 ## 功能使用
 

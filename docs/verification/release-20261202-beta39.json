@@ -1,0 +1,66 @@
+{
+  "tag": "v0.2.0-beta.39",
+  "sourceCommit": "c0a8b1ba3c371512b874b500a483c0f3bef1cedd",
+  "apks": [
+    {
+      "name": "xudian-v0.2.0-beta.39-armeabi-v7a-release.apk",
+      "abi": "armeabi-v7a",
+      "versionName": "0.2.0-beta.39",
+      "versionCode": 1192,
+      "sha256": "54e6974cf1b514be9357ed40aa4ac55936926eea20e140a50ec842582c290dec",
+      "certificateSha256": "cdb8ef381555450ad2e6f04dafa4a52635f84fa4fc22fdb92ef776ccb6abc4fd",
+      "bundledModules": 5
+    },
+    {
+      "name": "xudian-v0.2.0-beta.39-arm64-v8a-release.apk",
+      "abi": "arm64-v8a",
+      "versionName": "0.2.0-beta.39",
+      "versionCode": 2192,
+      "sha256": "0e9f54f5f2373edce9bc48d4c7e6e7a53adb761f8e448a884faf57b3d9ed83bb",
+      "certificateSha256": "cdb8ef381555450ad2e6f04dafa4a52635f84fa4fc22fdb92ef776ccb6abc4fd",
+      "bundledModules": 5
+    },
+    {
+      "name": "xudian-v0.2.0-beta.39-x86_64-release.apk",
+      "abi": "x86_64",
+      "versionName": "0.2.0-beta.39",
+      "versionCode": 4192,
+      "sha256": "a4816318b82cd2017eed2540ce0a6bba03432f255587d689f93b4b2ffb63ff22",
+      "certificateSha256": "cdb8ef381555450ad2e6f04dafa4a52635f84fa4fc22fdb92ef776ccb6abc4fd",
+      "bundledModules": 5
+    }
+  ],
+  "moduleTag": "modules-ideas-1.3.5",
+  "modules": [
+    {
+      "id": "app.ideas",
+      "version": "1.3.5",
+      "sha256": "e97ba189cdf45d26247c38400d5d77507fbbab3764db4a9d86a3739bf0f6e787",
+      "url": "https://github.com/JayConstruct/xudian/releases/download/modules-ideas-1.3.5/app.ideas-1.3.5.xmodule"
+    }
+  ],
+  "publicIndexes": {
+    "app.ideas": "5285d4b76cab1d0e8b4df3f8c193a78a5b86bb9da4129ecb25ad71af8f820939"
+  },
+  "ci": {
+    "main": "https://github.com/JayConstruct/xudian/actions/runs/46849096199",
+    "android": "https://github.com/JayConstruct/xudian/actions/runs/46849095830",
+    "modules": "https://github.com/JayConstruct/xudian/actions/runs/46849096202",
+    "flutterShardsPassed": 3
+  },
+  "localChecks": {
+    "flutterTestsPassed": 15
+  },
+  "emulator": {
+    "versionCode": 4009,
+    "apkSha256": "5cc7f4d45dded4917dd6ef68a80cfc855ff275796c565c1024778ef77a7354e2",
+    "installedModules": {
+      "app.ideas": "e97ba189cdf45d26247c38400d5d77507fbbab3764db4a9d86a3739bf0f6e787"
+    },
+    "checks": [
+      "空白草稿禁用保存，连续输入时按钮和标题位置稳定",
+      "保存后清空草稿并保留键盘焦点",
+      "移除本次测试记录后退出并重新打开想法"
+    ]
+  }
+}
