@@ -133,13 +133,13 @@ function toolbar(screen, state, total) {
     wrapBelow: 300};
 }
 
-function composer(forms, state) {
+function composer(state) {
   const event = {type: 'record'};
   const command = {ref: ideaRef('idea.record'), input: {body: {bind: ['formValues', 'body']}}};
   const input = {type: 'input', key: 'body', flex: 1, hintText: '写下此刻的想法…', presentation: 'borderless',
-    minLines: 1, maxLines: 3, keepFocusOnSubmit: true, event, command, onChangeEvent: {type: 'draft'}};
+    minLines: 1, maxLines: 3, keepFocusOnSubmit: true, requiresText: 'body', event, command};
   const children = [row([glyph('edit', 18), input, button(state.saveError ? '重试' : '记下', event, {
-    command, variant: 'filled', presentation: 'compact', trailingIcon: 'enter', disabled: !String(forms.body || '').trim()})], 9)];
+    command, variant: 'filled', presentation: 'compact', trailingIcon: 'enter', requiresText: 'body'})], 9)];
   if (state.saveError) children.push(inset([{type: 'notice', tone: 'warning', presentation: 'inline', text: state.saveError}], [0, 5, 0, 0]));
   return card(children, 10, {radius: 18, focusKey: 'body', tone: state.saveError ? 'danger' : 'neutral'});
 }
@@ -169,6 +169,6 @@ export async function pageTree(state, screen, today, forms) {
   const tree = {...column(children), key: 'ideas:' + screen, scrollFromEnd: true, scrollRequest: state.scrollRequest, queueInputActions: true, centerLast: !rows.length,
     header: inset([toolbar(screen, state, total)], [20, 8, 20, 4])};
   if (screen === 'home') Object.assign(tree, {contentTabIndex: state.favorite ? 1 : 0,
-    footerStyle: 'composer', footerBottomPadding: 20, footerKeyboardPadding: 12, footer: composer(forms, state)});
+    footerStyle: 'composer', footerBottomPadding: 20, footerKeyboardPadding: 12, footer: composer(state)});
   return tree;
 }

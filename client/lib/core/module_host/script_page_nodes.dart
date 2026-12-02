@@ -1,6 +1,16 @@
 part of 'script_page.dart';
 
+// Match the JavaScript trim() used by module form handlers.
+final _nonWhitespace = RegExp(r'\S');
+
 extension _ScriptPageNodes on _ScriptPageState {
+  bool _hasRequiredText(Map<String, Object?> spec) {
+    final key = spec['requiresText'];
+    if (key == null) return true;
+    final value = formValues[key];
+    return value is String && _nonWhitespace.hasMatch(value);
+  }
+
   bool _tabSelectionBlocked(
     Map<String, Object?> spec,
     List<Map<String, Object?>> items,
@@ -1281,7 +1291,8 @@ extension _ScriptPageNodes on _ScriptPageState {
                 spec['interrupt'] as String,
               )
             : tree?['queueInputActions'] == true && _actionBusy ||
-                  bind(spec['disabled']) == true
+                  bind(spec['disabled']) == true ||
+                  !_hasRequiredText(spec)
             ? null
             : () {
                 _commandEvent(event, spec['command']);
@@ -2019,10 +2030,14 @@ extension _ScriptPageNodes on _ScriptPageState {
           },
           onSubmitted: event == null
               ? null
-              : (v) => _commandEvent({
-                  ...object(event),
-                  'value': v,
-                }, spec['command']),
+              : (v) {
+                  if (_hasRequiredText(spec)) {
+                    _commandEvent({
+                      ...object(event),
+                      'value': v,
+                    }, spec['command']);
+                  }
+                },
         );
         if (spec['presentation'] == 'borderless' || search) {
           return Semantics(container: true, child: control);

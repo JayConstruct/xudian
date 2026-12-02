@@ -109,6 +109,80 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('composing an idea updates the button without reloading the page', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ScriptPage(
+            host: host,
+            moduleId: module,
+            handler: 'render',
+            pageContext: const {'pageId': 'app.ideas.home'},
+          ),
+        ),
+      ),
+    );
+    final input = find.byType(TextField);
+    final save = find.widgetWithText(FilledButton, '记下');
+    TextEditingController controller() =>
+        tester.widget<TextField>(input).controller!;
+    Finder savedIdea(String body) =>
+        find.byWidgetPredicate((widget) => widget is Text && widget.data == body);
+    bool canSave() => tester.widget<FilledButton>(save).onPressed != null;
+    Future<void> waitFor(Finder finder) async {
+      for (var i = 0; i < 60 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(finder, findsOneWidget);
+    }
+
+    await waitFor(save);
+    expect(canSave(), isFalse);
+    final samples = <UiLoadSample>[];
+    await UiLoadTrace.observe(() async {
+      await tester.enterText(input, ' \u3000');
+      await tester.pump();
+      expect(canSave(), isFalse);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump(const Duration(milliseconds: 200));
+
+      const composition = TextEditingValue(
+        text: '想',
+        selection: TextSelection.collapsed(offset: 1),
+        composing: TextRange(start: 0, end: 1),
+      );
+      tester.testTextInput.updateEditingValue(composition);
+      await tester.pump();
+      expect(canSave(), isTrue);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(canSave(), isTrue);
+      expect(controller().value, composition);
+
+      await tester.enterText(input, '想法草稿');
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(canSave(), isTrue);
+    }, samples.add);
+    expect(samples.where((sample) => sample.name == 'page.queue'), isEmpty);
+
+    await tester.tap(save);
+    await waitFor(savedIdea('想法草稿'));
+    expect(controller().text, isEmpty);
+    expect(canSave(), isFalse);
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+
+    await tester.enterText(input, '键盘提交');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await waitFor(savedIdea('键盘提交'));
+    expect(controller().text, isEmpty);
+    expect(canSave(), isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test(
     'record, search and edit across local midnight without moving the original',
     () async {

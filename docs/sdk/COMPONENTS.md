@@ -71,6 +71,8 @@ actions: [
 
 `listTile` 使用 `title/subtitle/icon/trailing/event`，适合分组设置、内容概览及导航；无 event 时显示信息行。`timeInput` 使用 `key/text/value/event`，打开原生 24 小时时间选择器并返回 `{...event,value:"HH:mm"}`。普通 input 的 `onChangeEvent` 在输入变化后防抖 150ms；提交命令仍需读取最新 formValues，避免防抖期间的旧状态。输入控制器与定时器在页面上下文变化时清理；原生时间选择器还会拒绝更新或停用实例的迟到结果。
 
+宿主 API 1.67 起，`button` 和 `input` 可用 `requiresText` 指定 `formValues` 中的文本字段。字段为空白时，按钮禁用，输入框的键盘提交不发送事件。宿主从本地草稿即时判断，页面无需声明 `onChangeEvent` 来刷新按钮状态。
+
 `ui.panel(pageId,context,{adaptive:true})` 在手机显示底部面板，在宽屏显示侧边详情面板。省略第三个参数保持原来的面板行为。`timeGrid.options.scrollToColumn` 指向列 ID，`scrollRequest` 为每次主动定位递增的令牌；普通刷新不重置用户横向滚动位置。声明 `hostApi: "^1.2.0"` 使用这些能力。
 
 
